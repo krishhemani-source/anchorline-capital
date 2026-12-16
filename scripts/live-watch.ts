@@ -1,0 +1,23 @@
+// Read-only snapshot of what the live system did: recent job runs, candidate decisions, our trades, and Alpaca's own orders/positions.
+import { getDb } from '../lib/db/pool';
+import { alpaca, assertPaper } from '../lib/alpaca/client';
+assertPaper();
+const db = await getDb();
+const out: string[] = [];
+out.push('--- WATCH ' + new Date().toISOString().slice(0, 19) + 'Z');
+const runs = await db.query<any>("SELECT job, status, count(*) n, max(to_char(started_at,'HH24:MI')) last FROM run_log WHERE started_at > now() - interval '45 minutes' GROUP BY 1,2 ORDER BY 1,2");
+out.push('runs(45m): ' + (runs.map((r: any) => `${r.job}/${r.status}x${r.n}@${r.last}`).join(' ') || 'none'));
+const err = await db.query<any>("SELECT job, left(error,110) e FROM run_log WHERE status='error' AND started_at > now() - interval '45 minutes' ORDER BY id DESC LIMIT 3");
+for (const e of err) out.push(`ERROR ${e.job}: ${e.e}`);
+const c = await db.query<any>("SELECT decision, count(*) n FROM candidates WHERE created_at > now() - interval '24 hours' GROUP BY 1");
+out.push('candidates(24h): ' + (c.map((x: any) => `${x.decision}=${x.n}`).join(' ') || 'none'));
+const rej = await db.query<any>("SELECT ticker, left(array_to_string(ARRAY(SELECT jsonb_array_elements_text(reasons)),'; '),110) r FROM candidates WHERE decision IN ('rejected','hold') AND created_at > now() - interval '24 hours' ORDER BY id DESC LIMIT 4").catch(() => []);
+for (const r of rej) out.push(`  skipped ${r.ticker}: ${r.r}`);
+const t = await db.query<any>("SELECT id, ticker, status, shares, dry_run FROM trades ORDER BY created_at DESC LIMIT 5").catch(() => []);
+out.push('our trades: ' + (t.map((x: any) => `${x.ticker}/${x.status}/${x.shares}sh${x.dry_run ? '/dry' : ''}`).join(' ') || 'none'));
+const orders = await alpaca.orders('all').catch((e: Error) => { out.push('alpaca orders error: ' + e.message.slice(0, 100)); return []; });
+out.push('alpaca orders: ' + ((orders as any[]).slice(0, 6).map((o) => `${o.symbol} ${o.side} ${o.qty} ${o.status}`).join(' | ') || 'none'));
+const pos = await alpaca.positions();
+out.push('alpaca positions: ' + (pos.map((p: any) => `${p.symbol} ${p.qty}`).join(' | ') || 'none'));
+console.log(out.join('\n'));
+process.exit(0);
