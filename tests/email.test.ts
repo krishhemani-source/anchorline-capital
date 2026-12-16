@@ -25,6 +25,19 @@ describe('email trust tiers', () => {
   });
 });
 
+describe('email trust: domains without a DMARC record', () => {
+  const SPF_ONLY = 'mx.google.com; dkim=none; spf=pass (google.com: domain of squad_1@pg27.mesaschool.co designates 1.2.3.4 as permitted sender) smtp.mailfrom=squad_1@pg27.mesaschool.co; dmarc=none';
+  const DKIM_ONLY = 'mx.google.com; dkim=pass header.i=@pg27.mesaschool.co header.s=g; spf=softfail smtp.mailfrom=squad_1@pg27.mesaschool.co; dmarc=none';
+  const ATTACKER_SPF = 'mx.google.com; dkim=none; spf=pass (google.com: domain of bounce@evil.test designates 1.2.3.4 as permitted sender) smtp.mailfrom=bounce@evil.test; dmarc=fail header.from=pg27.mesaschool.co';
+  const ATTACKER_DKIM = 'mx.google.com; dkim=pass header.i=@evil.test header.s=g; spf=fail smtp.mailfrom=bounce@evil.test; dmarc=fail header.from=pg27.mesaschool.co';
+  it('aligned SPF pass alone is enough', () => expect(classifyEmail({ fromAddr: OFFICIAL, authResults: [SPF_ONLY] }).tier).toBe('official'));
+  it('aligned DKIM pass alone is enough', () => expect(classifyEmail({ fromAddr: OFFICIAL, authResults: [DKIM_ONLY] }).tier).toBe('official'));
+  it('an attacker passing SPF or DKIM for THEIR OWN domain while spoofing From is still refused', () => {
+    expect(classifyEmail({ fromAddr: OFFICIAL, authResults: [ATTACKER_SPF] }).tier).toBe('other');
+    expect(classifyEmail({ fromAddr: OFFICIAL, authResults: [ATTACKER_DKIM] }).tier).toBe('other');
+  });
+});
+
 describe('rule application + safety floor', () => {
   const P = (changes: any[], extra: any = {}) => ParsedEmailSchema.parse({ changes, interpretation: 'x', ...extra });
   it('accepts tightening', () => {

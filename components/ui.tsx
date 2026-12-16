@@ -87,7 +87,7 @@ export function Ring({ value, max, label, sub }: { value: number; max: number; l
     <div className="relative grid place-items-center" role="img" aria-label={`${label}: ${value} of ${max}. ${sub ?? ''}`}>
       <svg width="140" height="140" viewBox="0 0 140 140" aria-hidden>
         <defs><linearGradient id="ringg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#8b9bff" /><stop offset="1" stopColor="#22d3ee" /></linearGradient></defs>
-        <circle cx="70" cy="70" r={r} fill="none" stroke="rgba(255,255,255,.08)" strokeWidth="11" />
+        <circle cx="70" cy="70" r={r} fill="none" className="stroke-ink/10" strokeWidth="11" />
         <circle cx="70" cy="70" r={r} fill="none" stroke="url(#ringg)" strokeWidth="11" strokeLinecap="round" strokeDasharray={`${c * p} ${c}`} transform="rotate(-90 70 70)" />
       </svg>
       <div className="absolute text-center"><div className="num text-3xl font-semibold">{value}<span className="text-lg text-mute"> / {max}</span></div><div className="text-[11px] uppercase tracking-wider text-mute">{label}</div></div>
@@ -123,9 +123,9 @@ export function Curve({ pts, height = 300 }: { pts: { t: number; v: number; spy:
     return (
       <div>
         <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Equity curve: no data points yet. Portfolio is at its starting value of $100,000.">
-          <line x1={L} x2={W - R} y1={y} y2={y} stroke="#8b9bff" strokeWidth="2" strokeDasharray="6 6" opacity=".7" />
-          <text x={L} y={y - 10} fontSize="13" fill="#a0acd0">Starting capital $100,000</text>
-          <text x={W / 2} y={y + 44} fontSize="14" textAnchor="middle" fill="#a0acd0">The curve draws itself as the system records equity every few minutes during market hours.</text>
+          <line x1={L} x2={W - R} y1={y} y2={y} className="stroke-brand" strokeWidth="2" strokeDasharray="6 6" opacity=".7" />
+          <text x={L} y={y - 10} fontSize="13" className="fill-mute">Starting capital $100,000</text>
+          <text x={W / 2} y={y + 44} fontSize="14" textAnchor="middle" className="fill-mute">The curve draws itself as the system records equity every few minutes during market hours.</text>
         </svg>
       </div>
     );
@@ -139,22 +139,22 @@ export function Curve({ pts, height = 300 }: { pts: { t: number; v: number; spy:
   const path = (k: 'v' | 'spy') => pts.filter((p) => p[k] != null).map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p[k] as number).toFixed(1)}`).join(' ');
   const area = `${path('v')} L${x(t1).toFixed(1)},${(H - B).toFixed(1)} L${x(t0).toFixed(1)},${(H - B).toFixed(1)} Z`;
   const last = pts[pts.length - 1], up = last.v >= base;
-  const col = up ? '#4ade80' : '#fb7185';
+  const col = up ? 'var(--color-up)' : 'var(--color-down)';
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => lo + (hi - lo) * f);
   const d = (t: number) => new Date(t).toISOString().slice(5, 16).replace('T', ' ');
   return (
     <div>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`Equity curve from ${usd(pts[0].v, 0)} to ${usd(last.v, 0)}, ${pct(last.v / base - 1)} since start.`}>
-        <defs><linearGradient id="eqfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={col} stopOpacity=".32" /><stop offset="1" stopColor={col} stopOpacity="0" /></linearGradient></defs>
-        {ticks.map((v, i) => (<g key={i}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="rgba(255,255,255,.07)" /><text x={L - 8} y={y(v) + 4} fontSize="11" textAnchor="end" fill="#a0acd0">{usd(v, 0)}</text></g>))}
-        <line x1={L} x2={W - R} y1={y(base)} y2={y(base)} stroke="#8b9bff" strokeDasharray="5 5" opacity=".8" />
-        <text x={W - R} y={y(base) - 6} fontSize="11" textAnchor="end" fill="#8b9bff">start $100k</text>
+        <defs><linearGradient id="eqfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style={{ stopColor: col }} stopOpacity=".32" /><stop offset="1" style={{ stopColor: col }} stopOpacity="0" /></linearGradient></defs>
+        {ticks.map((v, i) => (<g key={i}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} className="stroke-ink/10" /><text x={L - 8} y={y(v) + 4} fontSize="11" textAnchor="end" className="fill-mute">{usd(v, 0)}</text></g>))}
+        <line x1={L} x2={W - R} y1={y(base)} y2={y(base)} className="stroke-brand" strokeDasharray="5 5" opacity=".8" />
+        <text x={W - R} y={y(base) - 6} fontSize="11" textAnchor="end" className="fill-brand">start $100k</text>
         <path d={area} fill="url(#eqfill)" />
-        {pts.some((p) => p.spy) && <path d={path('spy')} fill="none" stroke="#7dd3fc" strokeWidth="1.6" strokeDasharray="4 4" opacity=".9" />}
-        <path d={path('v')} fill="none" stroke={col} strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round" />
-        <circle cx={x(last.t)} cy={y(last.v)} r="5" fill={col} /><circle cx={x(last.t)} cy={y(last.v)} r="10" fill={col} opacity=".2" />
-        <text x={L} y={H - 10} fontSize="11" fill="#a0acd0">{d(t0)} UTC</text>
-        <text x={W - R} y={H - 10} fontSize="11" textAnchor="end" fill="#a0acd0">{d(t1)} UTC</text>
+        {pts.some((p) => p.spy) && <path d={path('spy')} fill="none" className="stroke-info" strokeWidth="1.6" strokeDasharray="4 4" opacity=".9" />}
+        <path d={path('v')} fill="none" style={{ stroke: col }} strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round" />
+        <circle cx={x(last.t)} cy={y(last.v)} r="5" style={{ fill: col }} /><circle cx={x(last.t)} cy={y(last.v)} r="10" style={{ fill: col }} opacity=".2" />
+        <text x={L} y={H - 10} fontSize="11" className="fill-mute">{d(t0)} UTC</text>
+        <text x={W - R} y={H - 10} fontSize="11" textAnchor="end" className="fill-mute">{d(t1)} UTC</text>
       </svg>
       <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-mute">
         <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-0.5 w-5" style={{ background: col }} />Portfolio (Alpaca equity)</span>

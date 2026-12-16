@@ -30,7 +30,7 @@ export default async function Home() {
           <h1 className="mt-3 max-w-3xl text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">A trading desk that <span className="bg-gradient-to-r from-brand to-cyan-300 bg-clip-text text-transparent">explains itself</span>.</h1>
           <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-mute">Anchorline reads public news and SEC filings, trades a $100,000 Alpaca <b className="text-ink">paper</b> account, and can show its reason — with the source link — for every single decision, including the ones where it chose to do nothing. Code enforces the rules; the AI only proposes.</p>
           <div className="mt-5 flex flex-wrap gap-2.5">
-            <Link href="/karthik" className="rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-bg transition hover:brightness-110">Open Karthik&apos;s view</Link>
+            <Link href="/karthik" className="rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-on-brand transition hover:brightness-110">Open Karthik&apos;s view</Link>
             <Link href="/rubric" className="rounded-xl border border-line bg-white/5 px-4 py-2.5 text-sm font-semibold transition hover:bg-white/10">See the rubric scorecard</Link>
           </div>
         </div>

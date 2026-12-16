@@ -22,7 +22,11 @@ export function classifyEmail(i: AuthInput): Tier {
   if (from !== official) return { tier: 'other', reason: `sender ${from || 'unknown'} is not the official sender`, auth };
   if ((i.mode ?? process.env.EMAIL_AUTH_MODE ?? 'strict') === 'from_only') return { tier: 'official', reason: 'official sender (auth check relaxed by config)', auth };
   const dmarcOk = dmarc === 'pass' && endsWithDomain(fromDom, dom);
-  const dkimSpfOk = dkim === 'pass' && endsWithDomain(dkimDom, dom) && spf === 'pass' && (!spfDom || endsWithDomain(spfDom, dom));
+  // DMARC itself passes when EITHER SPF or DKIM passes in alignment with the From domain, so accept either one. A spoofer cannot
+  // pass SPF/DKIM aligned to the official domain, and a Workspace domain without a DMARC record still gets recognised.
+  const dkimOk = dkim === 'pass' && endsWithDomain(dkimDom, dom);
+  const spfOk = spf === 'pass' && !!spfDom && endsWithDomain(spfDom, dom);
+  const dkimSpfOk = dkimOk || spfOk;
   if (dmarcOk || dkimSpfOk) return { tier: 'official', reason: 'official sender, authentication passed', auth };
   return { tier: 'other', reason: `claims to be the official sender but authentication did not pass (${auth}) - treated as spoofed`, auth };
 }
