@@ -110,3 +110,16 @@ describe('scan window', () => {
     expect(inScanWindow(new Date('2026-12-19T15:00:00Z'))).toBe(false);  // Saturday
   });
 });
+
+import { dueJobs } from '@/lib/jobs/tick';
+describe('scheduler tick', () => {
+  it('picks the right jobs by UTC time', () => {
+    expect(dueJobs(new Date('2026-12-16T15:00:00Z'))).toEqual(['inbox', 'scan', 'trade']);          // Wed mid-session
+    expect(dueJobs(new Date('2026-12-16T15:05:00Z'))).toEqual(['trade']);
+    expect(dueJobs(new Date('2026-12-16T20:20:00Z'))).toEqual(['inbox', 'scan', 'trade', 'close']);
+    expect(dueJobs(new Date('2026-12-16T21:20:00Z'))).toEqual(['inbox', 'eod']);
+    expect(dueJobs(new Date('2026-12-16T21:25:00Z'))).toEqual([]);
+    expect(dueJobs(new Date('2026-12-16T13:30:00Z'))).toEqual(['inbox', 'report']);
+    expect(dueJobs(new Date('2026-12-19T15:00:00Z'))).toEqual(['inbox']);                         // Saturday: inbox only
+  });
+});
