@@ -34,3 +34,9 @@ export async function authorized(req: Request): Promise<boolean> {
   const a = Buffer.from(given), b = Buffer.from(secret);
   return a.length === b.length && timingSafeEqual(a, b);
 }
+
+/** Scan window: weekdays, 13:00-20:59 UTC by default, so overnight/weekend news never burns Gemini calls meant for market hours. */
+export function inScanWindow(now: Date, startH = Number(process.env.SCAN_START_HOUR_UTC ?? 13), endH = Number(process.env.SCAN_END_HOUR_UTC ?? 20)): boolean {
+  const dow = now.getUTCDay(), h = now.getUTCHours();
+  return dow >= 1 && dow <= 5 && h >= startH && h <= endH;
+}

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getDb } from '@/lib/db/pool';
 import { alpaca } from '@/lib/alpaca/client';
-import { authorized, withJob } from '@/lib/jobs/run';
+import { authorized, withJob, inScanWindow } from '@/lib/jobs/run';
 import { runScan } from '@/lib/pipeline/scan';
 import { fetchAlpacaNews } from '@/lib/news/alpacaNews';
 import { fetchEdgar8K } from '@/lib/news/edgar';
@@ -11,6 +11,7 @@ export const maxDuration = 60;
 
 export async function GET(req: Request) {
   if (!(await authorized(req))) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+  if (!inScanWindow(new Date())) return NextResponse.json({ job: 'scan', status: 'skipped', detail: 'outside the scan window (weekdays 13:00-20:59 UTC)' });
   const db = await getDb();
   const r = await withJob(db, 'scan', async () => {
     const clock = await alpaca.clock();

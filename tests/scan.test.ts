@@ -1,3 +1,4 @@
+import { inScanWindow } from '@/lib/jobs/run';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { makeDb, type Db } from '@/lib/db/pool';
 import { runScan } from '@/lib/pipeline/scan';
@@ -99,5 +100,13 @@ describe('job lock', () => {
     const a = await withJob(db, 'scan', async () => { inner = await withJob(db, 'scan', async () => 'x'); return 'done'; });
     expect(a.status).toBe('ok'); expect(inner.status).toBe('skipped');
     expect((await db.query("SELECT 1 FROM run_log WHERE job='scan' AND status='ok'")).length).toBe(1);
+  });
+});
+
+describe('scan window', () => {
+  it('runs on weekday market hours only', () => {
+    expect(inScanWindow(new Date('2026-12-16T15:00:00Z'))).toBe(true);   // Wed 15:00 UTC
+    expect(inScanWindow(new Date('2026-12-16T05:00:00Z'))).toBe(false);  // overnight
+    expect(inScanWindow(new Date('2026-12-19T15:00:00Z'))).toBe(false);  // Saturday
   });
 });
