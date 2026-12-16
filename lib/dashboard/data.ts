@@ -58,3 +58,12 @@ export async function family(id: number) {
   const nav = equity / TOTAL_UNITS, nav0 = START_EQUITY / TOTAL_UNITS;
   return { id, name: f?.name ?? `Family ${id}`, units, share: units / TOTAL_UNITS, nav, nav0, value: units * nav, invested: units * nav0 };
 }
+
+export async function activity(limit = 10) {
+  const db = await getDb();
+  return db.query<any>(`SELECT * FROM (
+      SELECT c.created_at at, 'decision' kind, c.ticker || ' — ' || c.decision title, left(array_to_string(c.reasons, '; '), 180) detail, e.source_url url FROM candidates c JOIN events e ON e.id = c.event_id
+      UNION ALL SELECT t.created_at, 'trade', t.ticker || ' — ' || t.status, left(t.reason, 180), t.source_url FROM trades t WHERE t.dry_run = false
+      UNION ALL SELECT m.received_at, 'email', m.tier || ' email — ' || m.action, left(coalesce(m.subject,''), 120), NULL FROM emails m
+    ) x ORDER BY at DESC LIMIT $1`, [limit]);
+}
