@@ -38,7 +38,7 @@ export default async function Home() {
       </section>
 
       {/* KPIs */}
-      <section aria-label="Key figures" className="grid grid-cols-2 gap-3 lg:grid-cols-6">
+      <section aria-label="Key figures" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Kpi label="Portfolio value" value={usd(s.equity)} sub={<span className={tone(ret)}>{arrow(ret)} {pct(ret)} since start</span>} />
         <Kpi label="vs SPY" value={vsSpy == null ? '—' : pct(vsSpy)} cls={tone(vsSpy)} hint="Our return minus the S&P 500 ETF's return over the same period." sub={spyRet == null ? 'Needs first data points' : `SPY ${pct(spyRet)}`} />
         <Kpi label="Cash" value={usd(s.cash, 0)} sub={`${(cashPct * 100).toFixed(1)}% · buffer ≥ ${(s.rules.min_cash_buffer_pct * 100).toFixed(0)}%`} />

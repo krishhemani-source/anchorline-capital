@@ -33,9 +33,9 @@ export function Panel({ title, kicker, right, children, id, className = '' }: { 
 
 export function Kpi({ label, value, sub, cls = '', hint }: { label: string; value: ReactNode; sub?: ReactNode; cls?: string; hint?: string }) {
   return (
-    <div className="fade-in rounded-2xl border border-line bg-panel/85 p-4">
+    <div className="fade-in min-w-0 rounded-2xl border border-line bg-panel/85 p-4">
       <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-[.12em] text-mute"><span>{label}</span>{hint && <span title={hint} aria-label={hint} className="cursor-help rounded-full border border-line px-1.5 text-[10px] normal-case tracking-normal">?</span>}</div>
-      <div className={`num mt-1.5 text-2xl font-semibold tracking-tight sm:text-[28px] ${cls}`}>{value}</div>
+      <div className={`num mt-1.5 break-words text-xl font-semibold tracking-tight sm:text-2xl ${cls}`}>{value}</div>
       {sub && <div className="mt-1 text-xs text-mute">{sub}</div>}
     </div>
   );

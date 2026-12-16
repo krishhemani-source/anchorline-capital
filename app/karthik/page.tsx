@@ -49,7 +49,7 @@ async function Overview({ s, open, closed }: { s: Awaited<ReturnType<typeof late
   const wins = closed.filter((t) => Number(t.pnl) > 0).length;
   return (
     <div className="space-y-6">
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         <Kpi label="Equity" value={usd(s.equity)} sub={<span className={tone(ret)}>{arrow(ret)} {pct(ret)} vs $100,000</span>} />
         <Kpi label="vs SPY" value={spyRet == null ? '—' : pct(ret - spyRet)} cls={tone(spyRet == null ? null : ret - spyRet)} sub={spyRet == null ? 'awaiting data' : `SPY ${pct(spyRet)}`} hint="Our return minus the S&P 500 ETF return over the same period." />
         <Kpi label="Cash" value={usd(s.cash, 0)} sub={`${((s.cash / s.equity) * 100).toFixed(1)}% of equity · buffer ≥ ${(s.rules.min_cash_buffer_pct * 100).toFixed(0)}%`} />
