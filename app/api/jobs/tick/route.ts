@@ -9,7 +9,7 @@ import { GET as eod } from '../eod/route';
 import { GET as report } from '../report/route';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
+export const maxDuration = 300;
 const handlers: Record<JobName, (r: Request) => Promise<Response>> = { inbox, scan, trade, close, eod, report };
 
 export async function GET(req: Request) {

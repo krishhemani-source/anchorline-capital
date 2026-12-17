@@ -8,7 +8,7 @@ import { runEntries } from '@/lib/pipeline/entries';
 import { recordTick } from '@/lib/pipeline/eod';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 // Order matters: reconcile (truth) -> exits (never depend on Gemini) -> entries (can fail safely).
 export async function GET(req: Request) {

@@ -6,7 +6,7 @@ import { reconcile } from '@/lib/pipeline/reconcile';
 import { runExits } from '@/lib/pipeline/exits';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 // Exits only (and the last-day flatten). Runs from ~20:30 UTC, safe to run repeatedly.
 export async function GET(req: Request) {

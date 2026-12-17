@@ -7,7 +7,7 @@ import { fetchAlpacaNews } from '@/lib/news/alpacaNews';
 import { fetchEdgar8K } from '@/lib/news/edgar';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 export async function GET(req: Request) {
   if (!(await authorized(req))) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });

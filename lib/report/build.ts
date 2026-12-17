@@ -73,7 +73,13 @@ export async function buildReport(db: Db, b: Broker, now: Date): Promise<Built> 
   }
   if (failsafe.length) out.push(`FAIL-SAFE: ${failsafe[0].detail}`);
   if (errs.length) out.push(`Job errors in this period: ${errs.map((e) => `${e.job} x${e.n}`).join(', ')} (exits are independent of the news/Gemini step).`);
-  if (pace) out.push(JSON.parse(pace.value));
+  if (pace) {
+    // Neon returns jsonb already decoded (a plain string); PGlite may hand back the raw JSON text. Accept both.
+    const v: unknown = pace.value;
+    let note = v;
+    if (typeof v === 'string') { try { note = JSON.parse(v); } catch { note = v; } }
+    if (typeof note === 'string' && note) out.push(note);
+  }
   section("Today's outlook", out);
 
   // 5. rules + emails
