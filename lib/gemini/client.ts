@@ -11,7 +11,7 @@ const realTransport: Transport = async (model, system, prompt) => {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key) throw new GeminiUnavailable('GEMINI_API_KEY not set');
   const { GoogleGenAI } = await import('@google/genai');
-  const ai = new GoogleGenAI({ apiKey: key, httpOptions: { timeout: 80000 } }); // a hung call must not eat the whole job budget
+  const ai = new GoogleGenAI({ apiKey: key, httpOptions: { timeout: 90000 } }); // a hung call must not eat the whole job budget
   const r = await ai.models.generateContent({
     model, contents: prompt,
     config: { systemInstruction: system, responseMimeType: 'application/json', temperature: 0 },
@@ -20,7 +20,7 @@ const realTransport: Transport = async (model, system, prompt) => {
 };
 
 // Word-bounded: a bare /rate/ also matched "generateContent", which hid real errors (bad model, auth, network) behind retries.
-const isRate = (m: string) => /\b429\b|RESOURCE_EXHAUSTED|quota|rate[ _-]?limit|too many requests|\b503\b|overloaded|UNAVAILABLE/i.test(m);
+const isRate = (m: string) => /\b429\b|RESOURCE_EXHAUSTED|quota|rate[ _-]?limit|too many requests|\b503\b|\b504\b|DEADLINE_EXCEEDED|overloaded|UNAVAILABLE/i.test(m);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function callLlm(db: Db, req: LlmRequest, o: { transport?: Transport; sleepMs?: number } = {}): Promise<LlmResult> {

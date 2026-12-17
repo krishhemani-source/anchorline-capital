@@ -73,7 +73,7 @@ export async function runScan(db: Db, d: ScanDeps): Promise<ScanSummary> {
 
   // 3. Batched judgment. Never send the same event twice (judged flag). Fail safe if Gemini is out.
   const pending = await db.query<{ id: number; ticker: string; event_type: string; snippet: string; source_url: string; published_at: Date }>(
-    'SELECT id, ticker, event_type, snippet, source_url, published_at FROM events WHERE judged=false ORDER BY published_at DESC LIMIT $1', [d.maxPerBatch ?? 25]);
+    'SELECT id, ticker, event_type, snippet, source_url, published_at FROM events WHERE judged=false AND published_at > now() - make_interval(hours => $2) ORDER BY published_at DESC LIMIT $1', [d.maxPerBatch ?? Number(process.env.GEMINI_BATCH ?? 12), Number(process.env.EVENT_MAX_AGE_HOURS ?? 18)]);
   if (pending.length) {
     const evs: JudgeEvent[] = pending.map((e) => ({ id: e.id, ticker: e.ticker, eventType: e.event_type, snippet: e.snippet, sourceUrl: e.source_url, publishedAt: new Date(e.published_at).toISOString() }));
     try {

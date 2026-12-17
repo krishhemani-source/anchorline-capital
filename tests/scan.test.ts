@@ -11,6 +11,7 @@ import type { RawNewsItem } from '@/lib/news/types';
 const now = new Date('2026-12-16T13:00:00Z');
 let db: Db;
 beforeEach(async () => {
+  process.env.EVENT_MAX_AGE_HOURS = '1000000'; // fixtures use fixed dates
   process.env.ALPACA_BASE_URL = 'https://paper-api.alpaca.markets';
   process.env.GEMINI_MODEL = 'm1'; process.env.GEMINI_FALLBACK_MODEL = 'm2';
   process.env.GEMINI_RPD_BUDGET = '10'; process.env.GEMINI_RPM = '50'; process.env.GEMINI_RESERVE = '4';
