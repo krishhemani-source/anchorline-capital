@@ -24,7 +24,7 @@ export async function canSpend(db: Db, purpose: Purpose, now = new Date(), l = l
   return { ok: true, used };
 }
 
-export async function recordUsage(db: Db, u: { purpose: Purpose; model: string; ok: boolean; status?: number; inTok?: number; outTok?: number }, now = new Date()) {
-  await db.query('INSERT INTO gemini_usage (pt_day, purpose, model, ok, status, input_tokens, output_tokens) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-    [ptDay(now), u.purpose, u.model, u.ok, u.status ?? null, u.inTok ?? 0, u.outTok ?? 0]);
+export async function recordUsage(db: Db, u: { purpose: Purpose; model: string; ok: boolean; status?: number; inTok?: number; outTok?: number; error?: string }, now = new Date()) {
+  await db.query('INSERT INTO gemini_usage (pt_day, purpose, model, ok, status, input_tokens, output_tokens, error) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+    [ptDay(now), u.purpose, u.model, u.ok, u.status ?? null, u.inTok ?? 0, u.outTok ?? 0, u.error ? u.error.slice(0, 400) : null]);
 }

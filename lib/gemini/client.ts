@@ -11,7 +11,7 @@ const realTransport: Transport = async (model, system, prompt) => {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key) throw new GeminiUnavailable('GEMINI_API_KEY not set');
   const { GoogleGenAI } = await import('@google/genai');
-  const ai = new GoogleGenAI({ apiKey: key });
+  const ai = new GoogleGenAI({ apiKey: key, httpOptions: { timeout: 80000 } }); // a hung call must not eat the whole job budget
   const r = await ai.models.generateContent({
     model, contents: prompt,
     config: { systemInstruction: system, responseMimeType: 'application/json', temperature: 0 },
@@ -19,7 +19,8 @@ const realTransport: Transport = async (model, system, prompt) => {
   return { text: r.text ?? '', inTok: r.usageMetadata?.promptTokenCount ?? 0, outTok: r.usageMetadata?.candidatesTokenCount ?? 0 };
 };
 
-const isRate = (m: string) => /\b429\b|RESOURCE_EXHAUSTED|quota|rate|\b503\b|overloaded|UNAVAILABLE/i.test(m);
+// Word-bounded: a bare /rate/ also matched "generateContent", which hid real errors (bad model, auth, network) behind retries.
+const isRate = (m: string) => /\b429\b|RESOURCE_EXHAUSTED|quota|rate[ _-]?limit|too many requests|\b503\b|overloaded|UNAVAILABLE/i.test(m);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function callLlm(db: Db, req: LlmRequest, o: { transport?: Transport; sleepMs?: number } = {}): Promise<LlmResult> {
@@ -37,7 +38,7 @@ export async function callLlm(db: Db, req: LlmRequest, o: { transport?: Transpor
         return { text: r.text, model, inTok: r.inTok, outTok: r.outTok };
       } catch (e) {
         last = e instanceof Error ? e.message : String(e);
-        await recordUsage(db, { purpose: req.purpose, model, ok: false, status: /\b429\b/.test(last) ? 429 : undefined });
+        await recordUsage(db, { purpose: req.purpose, model, ok: false, status: /\b429\b/.test(last) ? 429 : undefined, error: last });
         if (!isRate(last)) throw new GeminiUnavailable(`Gemini error: ${last.slice(0, 200)}`);
         await sleep(o.sleepMs ?? Number(process.env.GEMINI_BACKOFF_MS ?? 1500) * (attempt + 1)); // backoff, then retry, then fall back to the lighter model
       }

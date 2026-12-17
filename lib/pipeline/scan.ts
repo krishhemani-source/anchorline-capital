@@ -79,6 +79,10 @@ export async function runScan(db: Db, d: ScanDeps): Promise<ScanSummary> {
     try {
       const res = await callLlm(db, { system: JUDGE_SYSTEM, prompt: buildPrompt(evs), purpose: 'judge' }, { transport: d.transport });
       const arr = parseBatch(res.text);
+      // If nothing in the reply matches what we sent (bad JSON, wrong ids, truncated), the batch was NOT judged: keep the events
+      // queued for the next run instead of burning them as "missing". Surface a short sample so the cause is visible.
+      const matched = arr ? evs.filter((ev) => arr.some((x) => Number((x as { event_id?: unknown })?.event_id) === ev.id)).length : 0;
+      if (matched === 0) throw new GeminiUnavailable(`Gemini reply did not match the batch (${arr ? arr.length + ' items, none with a matching event_id' : 'not valid JSON'}): ${res.text.slice(0, 160).replace(/\s+/g, ' ')}`);
       for (const ev of evs) {
         const raw = arr?.find((x) => Number((x as { event_id?: unknown })?.event_id) === ev.id);
         const v = raw === undefined ? ({ ok: false, reason: arr ? 'missing from Gemini response' : 'Gemini output was not valid JSON' } as const) : validateJudgment(raw, ev);
