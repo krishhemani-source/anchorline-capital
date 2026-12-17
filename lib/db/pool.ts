@@ -27,7 +27,10 @@ export async function makeDb(url: string): Promise<Db> {
 }
 
 async function makeNeon(url: string): Promise<Db> {
-  const { Pool, neonConfig } = await import('@neondatabase/serverless');
+  const { Pool, neonConfig, types } = await import('@neondatabase/serverless');
+  // Neon returns bigint (OID 20: bigserial ids, count(*)) as TEXT, PGlite returns numbers. Normalise to numbers so ids compare
+  // the same everywhere (this mismatch silently discarded every Gemini judgment in production). Our values are far below 2^53.
+  types.setTypeParser(20, (v: string) => Number(v));
   if (typeof WebSocket === 'undefined') throw new DbConfigError('Needs Node 22+ (global WebSocket).');
   neonConfig.webSocketConstructor = WebSocket;
   const pool = new Pool({ connectionString: url, max: 5 });
