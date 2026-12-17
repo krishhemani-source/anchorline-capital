@@ -20,7 +20,7 @@ const realTransport: Transport = async (model, system, prompt) => {
 };
 
 // Word-bounded: a bare /rate/ also matched "generateContent", which hid real errors (bad model, auth, network) behind retries.
-const isRate = (m: string) => /\b429\b|RESOURCE_EXHAUSTED|quota|rate[ _-]?limit|too many requests|\b503\b|\b504\b|DEADLINE_EXCEEDED|overloaded|UNAVAILABLE/i.test(m);
+const isRate = (m: string) => /\b429\b|RESOURCE_EXHAUSTED|quota|rate[ _-]?limit|too many requests|\b503\b|\b504\b|DEADLINE_EXCEEDED|overloaded|UNAVAILABLE|high demand/i.test(m);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function callLlm(db: Db, req: LlmRequest, o: { transport?: Transport; sleepMs?: number } = {}): Promise<LlmResult> {
@@ -40,7 +40,9 @@ export async function callLlm(db: Db, req: LlmRequest, o: { transport?: Transpor
         last = e instanceof Error ? e.message : String(e);
         await recordUsage(db, { purpose: req.purpose, model, ok: false, status: /\b429\b/.test(last) ? 429 : undefined, error: last });
         if (!isRate(last)) throw new GeminiUnavailable(`Gemini error: ${last.slice(0, 200)}`);
-        await sleep(o.sleepMs ?? Number(process.env.GEMINI_BACKOFF_MS ?? 1500) * (attempt + 1)); // backoff, then retry, then fall back to the lighter model
+        // Overloaded / deadline errors will not clear in seconds: go straight to the lighter model instead of burning another full timeout.
+        if (/\b50[34]\b|DEADLINE_EXCEEDED|overloaded|UNAVAILABLE|high demand/i.test(last)) { await sleep(o.sleepMs ?? 500); break; }
+        await sleep(o.sleepMs ?? Number(process.env.GEMINI_BACKOFF_MS ?? 1500) * (attempt + 1)); // 429: back off, retry once, then fall back to the lighter model
       }
     }
   }
