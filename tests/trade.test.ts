@@ -12,7 +12,7 @@ const T_CLOSE = new Date('2026-12-16T20:30:00Z'); // 30 min before close
 const days = ['2026-12-11', '2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24'];
 
 function mockBroker(o: { equity?: number; cash?: number; price?: number; prevClose?: number; open?: boolean; adv?: number; autoFill?: boolean } = {}) {
-  const st = { orders: new Map<string, any>(), placed: [] as any[], closed: [] as string[], cancelled: [] as string[], positions: [] as any[], price: o.price ?? 100, open: o.open ?? true, now: T_OK };
+  const st = { orders: new Map<string, any>(), placed: [] as any[], closed: [] as string[], cancelled: [] as string[], oco: [] as any[], positions: [] as any[], price: o.price ?? 100, open: o.open ?? true, now: T_OK };
   const b: Broker = {
     clock: async () => ({ is_open: st.open, next_open: '', next_close: '2026-12-16T21:00:00Z', timestamp: '' }),
     calendar: async (s: string, e: string) => days.filter((d) => d >= s && d <= e).map((date) => ({ date, open: '09:30', close: '16:00' })),
@@ -31,6 +31,7 @@ function mockBroker(o: { equity?: number; cash?: number; price?: number; prevClo
     orderByClientId: async (c: string) => st.orders.get(c) ?? null,
     orderById: async (id: string) => st.orders.get(id),
     cancelOrder: async (id: string) => { st.cancelled.push(id); },
+    placeOcoSell: async (p: any) => { st.oco.push(p); const ord = { id: 'oco-' + p.clientOrderId, client_order_id: p.clientOrderId, symbol: p.symbol, side: 'sell', status: 'new', qty: String(p.qty), filled_qty: '0', filled_avg_price: null, filled_at: null, legs: [{ id: 'ocos-' + p.clientOrderId, type: 'stop', stop_price: String(p.stop), status: 'held' }] }; st.orders.set(ord.id, ord); return ord as any; },
     closePosition: async (sym: string) => { st.closed.push(sym); const ord = { id: 'x-' + sym, status: 'filled', filled_avg_price: String(st.price), filled_at: T_CLOSE.toISOString() }; st.orders.set(ord.id, ord); return ord as any; },
   } as unknown as Broker;
   return { b, st };
@@ -154,6 +155,33 @@ describe('reconcile + exits', () => {
     await reconcile(db, b, T_OK);
     const t = (await db.query<any>('SELECT status, exit_reason, pnl, return_pct FROM trades'))[0];
     expect(t).toMatchObject({ status: 'closed', exit_reason: 'stop' }); expect(t.pnl).toBeLessThan(0); expect(t.return_pct).toBeCloseTo(-0.04, 5);
+  });
+  async function lapse(st: any) { // bracket legs lapsed, as Alpaca day orders do at the close
+    const o = st.orders.get((await db.query<any>('SELECT id FROM trades'))[0].id);
+    o.legs[0].status = 'expired'; o.legs[1].status = 'canceled'; st.positions.push({ symbol: 'AAA', qty: '50' });
+  }
+  it('re-protects a position whose bracket legs lapsed: ONE good-till-cancelled stop/target, never repeated', async () => {
+    const { b, st } = await openTrade(); await lapse(st);
+    const r = await reconcile(db, b, T_OK);
+    expect(r.protected).toEqual(['AAA']); expect(st.oco).toHaveLength(1);
+    expect(st.oco[0]).toMatchObject({ symbol: 'AAA', qty: 50, stop: 96, target: 106 });
+    await reconcile(db, b, T_OK); expect(st.oco).toHaveLength(1);
+  });
+  it('does not protect while the bracket legs are still working', async () => {
+    const { b, st } = await openTrade(); st.positions.push({ symbol: 'AAA', qty: '50' });
+    expect((await reconcile(db, b, T_OK)).protected).toEqual([]); expect(st.oco).toHaveLength(0);
+  });
+  it('a stop fill on the protection order closes the trade as a stop', async () => {
+    const { b, st } = await openTrade(); await lapse(st); await reconcile(db, b, T_OK);
+    const po = st.oco.length && st.orders.get('oco-' + st.oco[0].clientOrderId);
+    po.legs[0].status = 'filled'; po.legs[0].filled_avg_price = '96'; po.legs[0].filled_at = '2026-12-17T15:00:00Z';
+    await reconcile(db, b, T_OK);
+    expect((await db.query<any>('SELECT status, exit_reason FROM trades'))[0]).toMatchObject({ status: 'closed', exit_reason: 'stop' });
+  });
+  it('a time exit cancels the protection order before selling', async () => {
+    const { b, st } = await openTrade({ exit_deadline: '2026-12-16' }); await lapse(st); await reconcile(db, b, T_OK);
+    await runExits(db, b, T_CLOSE);
+    expect(st.cancelled).toEqual(['oco-' + st.oco[0].clientOrderId]); expect(st.closed).toEqual(['AAA']);
   });
   it('flags positions in Alpaca that we have no record of', async () => {
     const { b, st } = mockBroker(); st.positions.push({ symbol: 'ZZZ' });

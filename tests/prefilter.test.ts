@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { classify, clusterItems, isFresh, shortlist } from '@/lib/news/prefilter';
+import { classify, clusterItems, isArticleUrl, isFresh, shortlist } from '@/lib/news/prefilter';
 import { parseEdgarAtom } from '@/lib/news/edgar';
 import type { RawNewsItem } from '@/lib/news/types';
 import { assertPaper } from '@/lib/alpaca/client';
@@ -70,5 +70,24 @@ describe('paper-only guard', () => {
     expect(() => assertPaper()).toThrow(/paper only/);
     process.env.ALPACA_BASE_URL = 'https://paper-api.alpaca.markets';
     expect(() => assertPaper()).not.toThrow();
+  });
+});
+
+describe('source links must be articles, not listing pages', () => {
+  it('recognises listing/index pages and homepages', () => {
+    for (const u of ['https://www.finanzen.net/nachrichten/alle/csl_2?intpagenr=2', 'https://site.test/', 'https://site.test/news?page=3', 'https://site.test/tag/earnings', 'not a url', 'ftp://x.test/a'])
+      expect(isArticleUrl(u)).toBe(false);
+  });
+  it('accepts real article and SEC filing links', () => {
+    for (const u of ['https://www.marketscreener.com/news/earnings-flash-ctas-cintas-q2-ce7850', 'https://www.sec.gov/Archives/edgar/data/320193/000032019326000001/0000320193-26-000001-index.htm'])
+      expect(isArticleUrl(u)).toBe(true);
+  });
+  it('swaps to another outlet\'s article, or skips with a reason when none exists', () => {
+    const bad = item({ url: 'https://site.test/news?page=2', headline: 'ACME beats earnings estimates and raises guidance' });
+    const good = item({ url: 'https://other.test/acme-beats-earnings-and-raises-guidance', headline: 'ACME beats earnings estimates and raises guidance' });
+    const a = shortlist([bad, good], { now, freshMinutes: 18 * 60, maxCandidates: 5 });
+    expect(a.keep).toHaveLength(1); expect(a.keep[0].cluster.primary.url).toBe(good.url);
+    const b = shortlist([bad], { now, freshMinutes: 18 * 60, maxCandidates: 5 });
+    expect(b.keep).toHaveLength(0); expect(b.skipped[0].reason).toMatch(/listing page/);
   });
 });

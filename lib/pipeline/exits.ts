@@ -29,8 +29,8 @@ export async function runExits(db: Db, b: Broker, now: Date): Promise<ExitSummar
     if (!eo || ['canceled', 'expired', 'rejected'].includes(eo.status)) await db.query("UPDATE trades SET status='open' WHERE id=$1", [t.id]);
   }
 
-  const open = await db.query<{ id: string; ticker: string; sector: string | null; exit_deadline: string; entry_date: string }>(
-    "SELECT id, ticker, sector, to_char(exit_deadline,'YYYY-MM-DD') exit_deadline, to_char(entry_date,'YYYY-MM-DD') entry_date FROM trades WHERE status='open' AND dry_run=false");
+  const open = await db.query<{ id: string; ticker: string; sector: string | null; exit_deadline: string; entry_date: string; protect_order_id: string | null }>(
+    "SELECT id, ticker, sector, protect_order_id, to_char(exit_deadline,'YYYY-MM-DD') exit_deadline, to_char(entry_date,'YYYY-MM-DD') entry_date FROM trades WHERE status='open' AND dry_run=false");
   sum.checked = open.length;
   for (const t of open) {
     let reason: string | null = null;
@@ -43,6 +43,7 @@ export async function runExits(db: Db, b: Broker, now: Date): Promise<ExitSummar
     try {
       const entry = await b.orderByClientId(t.id);
       for (const leg of entry?.legs ?? []) if (!['filled', 'canceled', 'expired', 'rejected'].includes(leg.status)) await b.cancelOrder(leg.id).catch(() => {}); // free the shares
+      if (t.protect_order_id) { const po = await b.orderById(t.protect_order_id).catch(() => null); if (po && !['filled', 'canceled', 'expired', 'rejected'].includes(po.status)) await b.cancelOrder(po.id).catch(() => {}); }
       const o = await b.closePosition(t.ticker);
       await db.query("UPDATE trades SET status='closing', exit_order_id=$2, exit_reason=$3 WHERE id=$1", [t.id, o.id, reason]);
       sum.exited.push(`${t.ticker} (${reason})`);

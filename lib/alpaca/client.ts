@@ -53,8 +53,18 @@ export const alpaca = {
     return t<Order>('/v2/orders', {
       method: 'POST',
       body: JSON.stringify({
-        symbol: p.symbol, qty: String(p.qty), side: 'buy', type: 'market', time_in_force: 'day',
+        symbol: p.symbol, qty: String(p.qty), side: 'buy', type: 'market', time_in_force: 'gtc', // legs inherit this: 'day' let the stop/target lapse at the first close
         order_class: 'bracket', client_order_id: p.clientOrderId,
+        take_profit: { limit_price: p.target.toFixed(2) }, stop_loss: { stop_price: p.stop.toFixed(2) },
+      }),
+    });
+  },
+  /** Stop + target for an EXISTING long position (one-cancels-other, good-till-cancelled). Used to re-protect a position whose bracket legs lapsed. */
+  placeOcoSell(p: { symbol: string; qty: number; clientOrderId: string; stop: number; target: number }) {
+    return t<Order>('/v2/orders', {
+      method: 'POST',
+      body: JSON.stringify({
+        symbol: p.symbol, qty: String(p.qty), side: 'sell', type: 'limit', time_in_force: 'gtc', order_class: 'oco', client_order_id: p.clientOrderId,
         take_profit: { limit_price: p.target.toFixed(2) }, stop_loss: { stop_price: p.stop.toFixed(2) },
       }),
     });

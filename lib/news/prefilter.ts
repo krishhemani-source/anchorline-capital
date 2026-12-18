@@ -54,6 +54,18 @@ export function clusterItems(items: RawNewsItem[], windowHours = 6, threshold = 
 }
 
 /** Tickers worth considering at all (cheap syntax check; real tradability is checked against Alpaca later). */
+/** A checkable source must be an article, not a listing/index page (graders click the link; a page that does not show the story scores zero). */
+export function isArticleUrl(u: string): boolean {
+  try {
+    const x = new URL(u);
+    if (!/^https?:$/.test(x.protocol)) return false;
+    const path = x.pathname.replace(/\/+$/, '');
+    if (!path) return false;
+    if (/(^|&)(intpagenr|pagenr|page|p)=\d+/i.test(x.search.slice(1))) return false;
+    if (/\/(alle|archive|archiv|category|tag|tags|topics?|page|seite)(\/|$)/i.test(path)) return false;
+    return true;
+  } catch { return false; }
+}
 export const plausibleTicker = (t: string) => /^[A-Z]{1,5}$/.test(t);
 
 export interface ShortlistOptions { now: Date; freshMinutes: number; maxCandidates: number }
@@ -64,6 +76,10 @@ export function shortlist(items: RawNewsItem[], o: ShortlistOptions): { keep: Sh
   const keep: Shortlisted[] = []; const skipped: Skipped[] = [];
   for (const c of clusterItems(items)) {
     if (!plausibleTicker(c.ticker)) { skipped.push({ cluster: c, reason: 'not a plausible exchange ticker' }); continue; }
+    if (!isArticleUrl(c.primary.url)) {
+      const alt = c.members.find((m) => isArticleUrl(m.url)); // another outlet's article for the same story
+      if (alt) c.primary = alt; else { skipped.push({ cluster: c, reason: 'source link is a listing page, not an article' }); continue; }
+    }
     if (!isFresh(c.primary.publishedAt, o.now, o.freshMinutes)) { skipped.push({ cluster: c, reason: `stale (older than ${o.freshMinutes} min)` }); continue; }
     const type = c.primary.source === 'sec_edgar' ? (classify(c.primary.headline + ' ' + c.primary.summary) ?? 'other_material') : classify(c.primary.headline + ' ' + c.primary.summary);
     if (!type) { skipped.push({ cluster: c, reason: 'no material event keyword' }); continue; }

@@ -6,7 +6,8 @@ import { exitDeadline } from '../risk/tradingDays';
 import { getActiveRules } from '../rules/store';
 import { etDate } from '../time';
 
-export interface Reconciled { filled: number; closed: number; cancelled: number; orphans: string[] }
+export interface Reconciled { filled: number; closed: number; cancelled: number; orphans: string[]; protected: string[]; protectErrors: string[] }
+const WORKING = ['new', 'accepted', 'pending_new', 'held', 'partially_filled', 'pending_replace', 'accepted_for_bidding'];
 const num = (v: string | null | undefined) => (v == null ? null : Number(v));
 export async function spyPrice(b: Broker): Promise<number | null> {
   try { return (await b.snapshots(['SPY'])).SPY?.latestTrade?.p ?? null; } catch { return null; }
@@ -19,7 +20,8 @@ export async function tradingDays(b: Broker, from: Date, daysAhead = 20): Promis
 }
 
 export async function reconcile(db: Db, b: Broker, now: Date): Promise<Reconciled> {
-  const out: Reconciled = { filled: 0, closed: 0, cancelled: 0, orphans: [] };
+  const out: Reconciled = { filled: 0, closed: 0, cancelled: 0, orphans: [], protected: [], protectErrors: [] };
+  const positions = await b.positions();
   const { rules } = await getActiveRules(db);
   const pilotEnd = process.env.PILOT_END?.trim();
   const trades = await db.query<Record<string, any>>("SELECT * FROM trades WHERE dry_run=false AND status IN ('submitted','open','closing')");
@@ -52,6 +54,25 @@ export async function reconcile(db: Db, b: Broker, now: Date): Promise<Reconcile
         const eo = await b.orderById(t.exit_order_id).catch(() => null);
         if (eo?.status === 'filled' && eo.filled_avg_price) { exitO = eo; reason = t.exit_reason ?? 'time_exit'; }
       }
+      let protectO: Order | null = null;
+      if (t.protect_order_id) protectO = await b.orderById(t.protect_order_id).catch(() => null);
+      if (!exitO && protectO) {
+        const pf = (protectO.legs ?? []).find((l) => l.status === 'filled' && l.filled_avg_price);
+        if (pf) { exitO = pf; reason = pf.type === 'stop' || pf.stop_price ? 'stop' : 'target'; }
+        else if (protectO.status === 'filled' && protectO.filled_avg_price) { exitO = protectO; reason = 'target'; }
+      }
+      if (!exitO && t.status === 'open' && t.stop_price && t.target_price) {
+        // The position must always have a working stop/target. Bracket legs can lapse (day orders) or be cancelled: re-protect.
+        const working = legs.some((l) => WORKING.includes(l.status)) || (protectO != null && (WORKING.includes(protectO.status) || (protectO.legs ?? []).some((l) => WORKING.includes(l.status))));
+        const pos = positions.find((x) => x.symbol === t.ticker);
+        if (!working && pos && Number(pos.qty) >= 1) {
+          try {
+            const po = await b.placeOcoSell({ symbol: t.ticker, qty: Math.floor(Number(pos.qty)), clientOrderId: `${t.id}-P${etDate(now).replace(/-/g, '')}`, stop: Number(t.stop_price), target: Number(t.target_price) });
+            await db.query('UPDATE trades SET protect_order_id=$2 WHERE id=$1', [t.id, po.id]);
+            out.protected.push(t.ticker);
+          } catch (e) { out.protectErrors.push(`${t.ticker}: ${e instanceof Error ? e.message.slice(0, 160) : e}`); }
+        }
+      }
       if (exitO) {
         const px = Number(exitO.filled_avg_price), entry = Number(t.entry_price);
         const spyX = await spyPrice(b);
@@ -62,6 +83,6 @@ export async function reconcile(db: Db, b: Broker, now: Date): Promise<Reconcile
     }
   }
   const known = new Set((await db.query<{ ticker: string }>("SELECT ticker FROM trades WHERE status IN ('open','closing','submitted') AND dry_run=false")).map((r) => r.ticker));
-  for (const p of await b.positions()) if (!known.has(p.symbol)) out.orphans.push(p.symbol);
+  for (const p of positions) if (!known.has(p.symbol)) out.orphans.push(p.symbol);
   return out;
 }
