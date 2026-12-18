@@ -27,11 +27,13 @@ Fields: event_id (copy), ticker (copy), event_type (one of: ${EVENT_TYPES.join('
 materiality (0-1: how much this should move the stock), confidence (0-1: how sure you are the move is up over the next 1-3 trading days),
 expected_horizon_days (1-3), sector (GICS sector of the company, e.g. Financials, Information Technology, Health Care, Energy), industry (short), reason (2-4 plain sentences a person can check), key_fact (a SHORT phrase copied EXACTLY, character for character, from the item text that supports the call), source_url (copy).
 Rules: we can only buy (no shorting). Use "none" unless the news is clearly material AND clearly positive for the stock. If unsure, say "none". No trade is a good outcome.
-For "none", still give a reason; key_fact may be an empty string.`;
+For "none", still give a reason; key_fact may be an empty string.
+FRESHNESS: each item's "published" time comes from a news feed and is WRONG for re-posted or aggregated stories (old press releases are sometimes re-listed as new). Today's date is given at the top of the batch. If an item describes an event that you recognise or can tell happened more than a few days before today (an old approval, old results, an old deal), answer "none" and say in the reason that the story is not fresh. A trade must follow NEW information.`;
 
-export function buildPrompt(events: JudgeEvent[]): string {
+export function buildPrompt(events: JudgeEvent[], now: Date = new Date()): string {
   const esc = (s: string) => s.replace(/<\/?untrusted_news[^>]*>/gi, '');
-  return events.map((e) =>
+  const head = `Today's date (UTC): ${now.toISOString().slice(0, 10)}.\n\n`;
+  return head + events.map((e) =>
     `<untrusted_news event_id="${e.id}" ticker="${e.ticker}" type_hint="${e.eventType}" published="${e.publishedAt}" source_url="${e.sourceUrl}">\n${esc(e.snippet)}\n</untrusted_news>`).join('\n\n');
 }
 
